@@ -15,7 +15,15 @@ concurrency:
 
 jobs:
   test:
-    name: Bazel build and test (GCC)
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Bazel build and test (GCC)
+            flags: ""
+          - name: ASan and UBSan (GCC)
+            flags: --config=sanitizers
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -38,4 +46,4 @@ jobs:
           "$CXX" --version
 
       - name: Build and run tests
-        run: bazel test //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors
+        run: bazel test ${{ matrix.flags }} //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors

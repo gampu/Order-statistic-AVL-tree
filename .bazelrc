@@ -1,0 +1,6 @@
+build:sanitizers --copt=-fsanitize=address,undefined
+build:sanitizers --linkopt=-fsanitize=address,undefined
+build:sanitizers --copt=-fno-omit-frame-pointer
+build:sanitizers --copt=-fno-sanitize-recover=all
+build:sanitizers --compilation_mode=dbg
+test:sanitizers --test_env=ASAN_OPTIONS=detect_leaks=1
