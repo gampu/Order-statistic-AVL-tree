@@ -13,42 +13,68 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CC: gcc
+  CXX: g++
+
 jobs:
-  test:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Bazel build and test (GCC)
-            command: test
-          - name: ASan and UBSan (GCC)
-            command: test --config=sanitizers
-          - name: Coverage (GCC)
-            command: coverage --config=coverage
-            coverage: true
+  build:
+    name: Bazel build and test (GCC)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    env:
-      CC: gcc
-      CXX: g++
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+      - name: Install clang-format 21
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-21
+
+      - name: Check C++ formatting
+        shell: bash
+        run: |
+          git ls-files -z -- '*.h' '*.cpp' |
+            xargs -0 -r clang-format-21 --style=file --dry-run --Werror --
+
+      - &setup-bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
         with:
           bazelisk-cache: true
           repository-cache: true
           cache-save: ${{ github.event_name == 'push' }}
 
-      - name: Show compiler versions
+      - &compiler-versions
+        name: Show compiler versions
         run: |
           "$CC" --version
           "$CXX" --version
 
       - name: Build and run tests
+        run: bazel test //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors
+
+  checks:
+    needs: build
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ASan and UBSan (GCC)
+            command: test --config=sanitizers
+          - name: Coverage (GCC)
+            command: coverage --config=coverage
+            coverage: true
+    steps:
+      - *checkout
+      - *setup-bazel
+      - *compiler-versions
+
+      - name: Build and run instrumented tests
         run: bazel ${{ matrix.command }} //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors
 
       - name: Install LCOV
