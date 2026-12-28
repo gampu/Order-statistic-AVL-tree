@@ -28,10 +28,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install clang-format 21
+      - name: Install clang-format and clang-tidy
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang-format-21
+          sudo apt-get install -y --no-install-recommends clang-format-21 clang-tidy-21
 
       - name: Check C++ formatting
         shell: bash
@@ -51,6 +51,14 @@ jobs:
         run: |
           "$CC" --version
           "$CXX" --version
+
+      - name: Run clang-tidy
+        run: |
+          # Resolve the pinned GoogleTest headers before compiling the tests.
+          gtest_rule=$(bazel query --lockfile_mode=error --output=location @googletest//:gtest)
+          gtest_include="$(dirname "${gtest_rule%%:*}")/googletest/include"
+          test -f "$gtest_include/gtest/gtest.h"
+          clang-tidy-21 test/*.cpp -- -std=c++17 -I. -isystem "$gtest_include"
 
       - name: Build and run tests
         run: bazel test //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors
