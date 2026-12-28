@@ -4,3 +4,8 @@ build:sanitizers --copt=-fno-omit-frame-pointer
 build:sanitizers --copt=-fno-sanitize-recover=all
 build:sanitizers --compilation_mode=dbg
 test:sanitizers --test_env=ASAN_OPTIONS=detect_leaks=1
+
+# The header-only AVL library is compiled as part of the test target.
+coverage:coverage --instrument_test_targets
+coverage:coverage --instrumentation_filter=^//:
+coverage:coverage --combined_report=lcov

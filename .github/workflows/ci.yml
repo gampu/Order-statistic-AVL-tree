@@ -21,9 +21,12 @@ jobs:
       matrix:
         include:
           - name: Bazel build and test (GCC)
-            flags: ""
+            command: test
           - name: ASan and UBSan (GCC)
-            flags: --config=sanitizers
+            command: test --config=sanitizers
+          - name: Coverage (GCC)
+            command: coverage --config=coverage
+            coverage: true
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -46,4 +49,30 @@ jobs:
           "$CXX" --version
 
       - name: Build and run tests
-        run: bazel test ${{ matrix.flags }} //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors
+        run: bazel ${{ matrix.command }} //... --repo_env=CC="$CC" --lockfile_mode=error --test_output=errors
+
+      - name: Install LCOV
+        if: matrix.coverage
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lcov
+
+      - name: Generate AVL coverage report
+        if: matrix.coverage
+        run: |
+          lcov --branch-coverage --extract bazel-out/_coverage/_coverage_report.dat 'src/avl.h' -o avl.info
+          genhtml --branch-coverage --demangle-cpp --title 'AVL tree' avl.info -o coverage
+          {
+            echo '### Coverage for src/avl.h'
+            echo '```'
+            lcov --branch-coverage --summary avl.info | grep -E "^[[:space:]]*(lines|functions|branches)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTML coverage report
+        if: matrix.coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: avl-coverage
+          path: coverage/
+          if-no-files-found: error
